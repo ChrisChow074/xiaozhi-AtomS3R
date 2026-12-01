@@ -6715,12 +6715,6 @@ static void mqtt_init_task(void* pvParameters) {
                                         DisplayLockGuard lock(disp);
                                         apply_avatar_color(color_idx);
                                         apply_eyeball_style(eye_opa);
-                                    }
-
-                                    if (auto disp = Board::GetInstance().GetDisplay()) {
-                                        DisplayLockGuard lock(disp);
-                                        apply_avatar_color(color_idx);
-                                        apply_eyeball_style(eye_opa);
                                         apply_face_geometry(eye_w, eye_h, eye_x, eye_y, eyeball_sz,
                                                             mouth_w, mouth_y);
                                     }
