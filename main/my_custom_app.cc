@@ -67,17 +67,30 @@ int current_tv_zero_offset = 0;            // 電視體感水平零點微調
 #define BRIGHTNESS_DIM current_dim_brightness
 int current_max_brightness = 100;
 
-#define EYE_BASE_W 32  // 眼睛基準寬度 24
-#define EYE_BASE_H 36  // 眼睛基準高度 28
-#define EYE_BALL_W 55  // 眼睛的45%
-#define EYE_BALL_H 60  // 眼睛的55%
-#define EYE_POS_L -31  // -30
-#define EYE_POS_R 31   // 30
-#define EYE_POS_H -4
-#define EYE_CORNER 12  // (LV_RADIUS_CIRCLE)
-#define MOUTH_BASE_W 22
+// #define EYE_BASE_W 32  // 眼睛基準寬度 24
+// #define EYE_BASE_H 36  // 眼睛基準高度 28
+// #define EYE_BALL_W 55  // 眼睛的45%
+// #define EYE_BALL_H 60  // 眼睛的55%
+// #define EYE_POS_L -31  // -30
+// #define EYE_POS_R 31   // 30
+// #define EYE_POS_H -4
+// #define EYE_CORNER 12  // (LV_RADIUS_CIRCLE)
+// #define MOUTH_BASE_W 22
+// #define MOUTH_BASE_H 4
+// #define MOUTH_POS_H 20
+
+#define EYE_BASE_W 16  // 眼睛基準寬度 24
+#define EYE_BASE_H 16  // 眼睛基準高度 28
+#define EYE_BALL_W 80  // 眼睛的45%
+#define EYE_BALL_H 80  // 眼睛的55%
+#define EYE_POS_L -35  // -30
+#define EYE_POS_R 35   // 30
+#define EYE_POS_H -6
+#define EYE_CORNER 4       // (LV_RADIUS_CIRCLE)
+#define EYE_BALL_CORNER 2  // (LV_RADIUS_CIRCLE)
+#define MOUTH_BASE_W 55
 #define MOUTH_BASE_H 4
-#define MOUTH_POS_H 20
+#define MOUTH_POS_H 16
 
 // ==========================================
 //           螢幕解析度常數 (M5AtomS3R)
@@ -6504,7 +6517,7 @@ void CustomApp_InitUI(lv_obj_t* parent) {
     lv_obj_set_size(left_eye_ball, lv_pct(EYE_BALL_W), lv_pct(EYE_BALL_H));
     lv_obj_set_style_bg_color(left_eye_ball, lv_color_black(), 0);  // 改為黑色
     lv_obj_set_style_bg_opa(left_eye_ball, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(left_eye_ball, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_radius(left_eye_ball, EYE_BALL_CORNER, 0);
     lv_obj_set_style_border_width(left_eye_ball, 0, 0);
     lv_obj_set_style_pad_all(left_eye_ball, 0, 0);
     // 預設完美置中
@@ -6515,7 +6528,7 @@ void CustomApp_InitUI(lv_obj_t* parent) {
     lv_obj_set_size(left_eye_highlight, lv_pct(40), lv_pct(50));
     lv_obj_set_style_bg_color(left_eye_highlight, lv_color_white(), 0);  // 改為黑色
     lv_obj_set_style_bg_opa(left_eye_highlight, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(left_eye_highlight, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_radius(left_eye_highlight, EYE_BALL_CORNER, 0);
     lv_obj_set_style_border_width(left_eye_highlight, 0, 0);
     lv_obj_align(left_eye_highlight, LV_ALIGN_TOP_RIGHT, 2, -2);
     lv_obj_clear_flag(left_eye_highlight, LV_OBJ_FLAG_SCROLLABLE);
@@ -6533,7 +6546,7 @@ void CustomApp_InitUI(lv_obj_t* parent) {
     lv_obj_set_size(right_eye_ball, lv_pct(EYE_BALL_W), lv_pct(EYE_BALL_H));
     lv_obj_set_style_bg_color(right_eye_ball, lv_color_black(), 0);  // 改為黑色
     lv_obj_set_style_bg_opa(right_eye_ball, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(right_eye_ball, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_radius(right_eye_ball, EYE_BALL_CORNER, 0);
     lv_obj_set_style_border_width(right_eye_ball, 0, 0);
     lv_obj_set_style_pad_all(right_eye_ball, 0, 0);
     // 預設完美置中
@@ -6544,7 +6557,7 @@ void CustomApp_InitUI(lv_obj_t* parent) {
     lv_obj_set_size(right_eye_highlight, lv_pct(40), lv_pct(50));
     lv_obj_set_style_bg_color(right_eye_highlight, lv_color_white(), 0);  // 改為黑色
     lv_obj_set_style_bg_opa(right_eye_highlight, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(right_eye_highlight, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_radius(right_eye_highlight, EYE_BALL_CORNER, 0);
     lv_obj_set_style_border_width(right_eye_highlight, 0, 0);
     lv_obj_align(right_eye_highlight, LV_ALIGN_TOP_RIGHT, 2, -2);
     lv_obj_clear_flag(right_eye_highlight, LV_OBJ_FLAG_SCROLLABLE);
