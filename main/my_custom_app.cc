@@ -88,8 +88,10 @@ int current_max_brightness = 100;
 #define EYE_POS_L -30  // -30
 #define EYE_POS_R 30   // 30
 #define EYE_POS_H -6
-#define EYE_CORNER 6       // (LV_RADIUS_CIRCLE)
-#define EYE_BALL_CORNER 6  // (LV_RADIUS_CIRCLE)
+#define EYE_HIGHLIGHT_W 50  // EYE_BALL的60%
+#define EYE_HIGHLIGHT_H 50  // EYE_BALL的60%
+#define EYE_CORNER 4        // (LV_RADIUS_CIRCLE)
+#define EYE_BALL_CORNER 4   // (LV_RADIUS_CIRCLE)
 #define MOUTH_BASE_W 42
 #define MOUTH_BASE_H 4
 #define MOUTH_POS_H 16
@@ -882,10 +884,10 @@ static void apply_avatar_color(int color_idx) {
             avatar_theme_color = lv_color_hex(0xFF9264FD);
             break;  // 魅惑紫
         case 7:
-            avatar_theme_color = lv_color_hex(0xFFFF5823);
-            break;  // 憤怒紅
+            avatar_theme_color = lv_color_hex(0xFFFFFFF);
+            break;  // 白
         default:
-            avatar_theme_color = lv_color_hex(0xFF50ADFF);
+            avatar_theme_color = lv_color_hex(0xFF000000);
             break;
     }
 
@@ -2418,8 +2420,8 @@ static void anim_look_cb(void* var, int32_t v) {
 
     // 👇 【新增】黑眼球的額外平移 (比眼睛本體快，產生視差)
     // 因為眼球是眼睛的子物件，所以給它額外的 translate 會疊加在眼睛的移動上！
-    int px = (tx * 7) / 10;  // 額外多走 70% 的距離
-    int py = (ty * 7) / 10;
+    int px = (tx * 2) / 10;  // 額外多走 70% 的距離
+    int py = (ty * 2) / 10;
     if (left_eye_ball) {
         lv_obj_set_style_translate_x(left_eye_ball, px, 0);
         lv_obj_set_style_translate_y(left_eye_ball, py, 0);
@@ -2907,13 +2909,13 @@ static void slot_stop_reel(int col) {
 }
 
 static void reset_avatar_geometry() {
-    // 1. 先把所有零件的「平移量」瞬間歸零，防止動畫被打斷時五官歪掉
-    lv_obj_t* all_parts[] = {
-        avatar_left_eye,    avatar_right_eye,    avatar_sad_eye, avatar_surprised_eye,
-        avatar_angry_eye,   avatar_cool,         avatar_confuse, avatar_tears,
-        avatar_sweat,       avatar_embrassing,   avatar_anger,   avatar_heart,
-        avatar_sleepy_z,    avatar_swallow,      avatar_mouth,   avatar_mouth_happy,
-        avatar_mouth_laugh, avatar_silly_tongue, avatar_kissy};
+    lv_obj_t* all_parts[] = {avatar_left_eye,    avatar_right_eye,    left_eye_ball,
+                             right_eye_ball,     avatar_sad_eye,      avatar_surprised_eye,
+                             avatar_angry_eye,   avatar_cool,         avatar_confuse,
+                             avatar_tears,       avatar_sweat,        avatar_embrassing,
+                             avatar_anger,       avatar_heart,        avatar_sleepy_z,
+                             avatar_swallow,     avatar_mouth,        avatar_mouth_happy,
+                             avatar_mouth_laugh, avatar_silly_tongue, avatar_kissy};
     for (int i = 0; i < sizeof(all_parts) / sizeof(all_parts[0]); i++) {
         if (all_parts[i]) {
             lv_obj_set_style_translate_x(all_parts[i], 0, 0);
@@ -4512,7 +4514,7 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
                 lv_obj_align(face_container, LV_ALIGN_CENTER, -offset_x, offset_y);
 
                 // 2. 黑眼球的額外重力偏移 (移動範圍更大、更靈敏)
-                int max_pupil = 7;
+                int max_pupil = 2;
                 int pupil_x = (ui_x * max_pupil) / 4096;
                 int pupil_y = (ui_y * max_pupil) / 4096;
 
@@ -6570,6 +6572,7 @@ void CustomApp_InitUI(lv_obj_t* parent) {
     lv_obj_set_style_border_width(avatar_left_eye, 0, 0);
     lv_obj_clear_flag(avatar_left_eye, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_align(avatar_left_eye, LV_ALIGN_CENTER, EYE_POS_L, EYE_POS_H);
+    lv_obj_set_style_clip_corner(avatar_left_eye, true, 0);
 
     left_eye_ball = lv_obj_create(avatar_left_eye);
     // 設定為眼白的 45% 寬、55% 高 (橢圓形瞳孔最可愛)
@@ -6584,7 +6587,7 @@ void CustomApp_InitUI(lv_obj_t* parent) {
     lv_obj_clear_flag(left_eye_ball, LV_OBJ_FLAG_SCROLLABLE);
 
     left_eye_highlight = lv_obj_create(left_eye_ball);
-    lv_obj_set_size(left_eye_highlight, lv_pct(40), lv_pct(50));
+    lv_obj_set_size(left_eye_highlight, lv_pct(EYE_HIGHLIGHT_W), lv_pct(EYE_HIGHLIGHT_H));
     lv_obj_set_style_bg_color(left_eye_highlight, lv_color_white(), 0);  // 改為黑色
     lv_obj_set_style_bg_opa(left_eye_highlight, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(left_eye_highlight, EYE_BALL_CORNER, 0);
@@ -6600,6 +6603,7 @@ void CustomApp_InitUI(lv_obj_t* parent) {
     lv_obj_set_style_border_width(avatar_right_eye, 0, 0);
     lv_obj_clear_flag(avatar_right_eye, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_align(avatar_right_eye, LV_ALIGN_CENTER, EYE_POS_R, EYE_POS_H);
+    lv_obj_set_style_clip_corner(avatar_right_eye, true, 0);
 
     right_eye_ball = lv_obj_create(avatar_right_eye);
     lv_obj_set_size(right_eye_ball, lv_pct(EYE_BALL_W), lv_pct(EYE_BALL_H));
@@ -6613,7 +6617,7 @@ void CustomApp_InitUI(lv_obj_t* parent) {
     lv_obj_clear_flag(right_eye_ball, LV_OBJ_FLAG_SCROLLABLE);
 
     right_eye_highlight = lv_obj_create(right_eye_ball);
-    lv_obj_set_size(right_eye_highlight, lv_pct(40), lv_pct(50));
+    lv_obj_set_size(right_eye_highlight, lv_pct(EYE_HIGHLIGHT_W), lv_pct(EYE_HIGHLIGHT_H));
     lv_obj_set_style_bg_color(right_eye_highlight, lv_color_white(), 0);  // 改為黑色
     lv_obj_set_style_bg_opa(right_eye_highlight, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(right_eye_highlight, EYE_BALL_CORNER, 0);
