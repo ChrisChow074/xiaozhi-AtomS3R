@@ -58,6 +58,8 @@ static char mqtt_status_topic[64];
 static bool clock_is_bright = false;   // 目前是否為高亮狀態
 static int clock_dim_countdown = 0;    // 倒數計時器 (每 100ms 扣 1)
 const int CLOCK_DIM_TIMEOUT_SEC = 10;  // 亮起後等待幾秒自動變暗 (可自行改成 3 或 5 秒)
+int current_dim_timeout_sec = 10;      // 暗屏倒數秒數 (0 = 不自動變暗)
+int current_eyeball_opacity = 100;     // 眼珠深淺百分比 (20~100, 100=純黑)
 int current_dim_brightness = 5;
 int current_auto_clock_sec = 180;          // 自動進時間模式秒數 (預設 3 分鐘，0 = 關閉)
 bool current_clock_24h = false;            // 時鐘格式 (false: 12H, true: 24H)
@@ -83,12 +85,12 @@ int current_max_brightness = 100;
 #define EYE_BASE_H 16  // 眼睛基準高度 28
 #define EYE_BALL_W 80  // 眼睛的45%
 #define EYE_BALL_H 80  // 眼睛的55%
-#define EYE_POS_L -35  // -30
-#define EYE_POS_R 35   // 30
+#define EYE_POS_L -30  // -30
+#define EYE_POS_R 30   // 30
 #define EYE_POS_H -6
-#define EYE_CORNER 4       // (LV_RADIUS_CIRCLE)
-#define EYE_BALL_CORNER 2  // (LV_RADIUS_CIRCLE)
-#define MOUTH_BASE_W 55
+#define EYE_CORNER 6       // (LV_RADIUS_CIRCLE)
+#define EYE_BALL_CORNER 6  // (LV_RADIUS_CIRCLE)
+#define MOUTH_BASE_W 42
 #define MOUTH_BASE_H 4
 #define MOUTH_POS_H 16
 
@@ -837,6 +839,24 @@ static void sync_avatar_bg_color() {
                                           avatar_theme_bg_color, 0);
             }
         }
+    }
+}
+
+static void apply_eyeball_style(int opacity_pct) {
+    if (opacity_pct < 0)
+        opacity_pct = 0;
+    if (opacity_pct > 100)
+        opacity_pct = 100;
+    current_eyeball_opacity = opacity_pct;
+    lv_opa_t opa = (lv_opa_t)((opacity_pct * 255) / 100);
+
+    if (left_eye_ball) {
+        lv_obj_set_style_bg_color(left_eye_ball, lv_color_black(), 0);
+        lv_obj_set_style_bg_opa(left_eye_ball, opa, 0);
+    }
+    if (right_eye_ball) {
+        lv_obj_set_style_bg_color(right_eye_ball, lv_color_black(), 0);
+        lv_obj_set_style_bg_opa(right_eye_ball, opa, 0);
     }
 }
 
@@ -3012,7 +3032,7 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
                 } else if (notify_prev_ui_mode == 3 || notify_prev_ui_mode == 6) {
                     clock_is_bright = notify_prev_clock_bright;
                     clock_dim_countdown =
-                        notify_prev_clock_bright ? (CLOCK_DIM_TIMEOUT_SEC * 10) : 0;
+                        notify_prev_clock_bright ? (current_dim_timeout_sec * 10) : 0;
                 }
             }
         } else if (notify_timeout_ticks > 0) {
@@ -4099,9 +4119,9 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
             }
             lv_obj_remove_flag(bg_time_mode, LV_OBJ_FLAG_HIDDEN);
 
-            update_clock_display();                            // 刷新資訊
-            clock_is_bright = true;                            // 👈 原本是 false，改為 true
-            clock_dim_countdown = CLOCK_DIM_TIMEOUT_SEC * 10;  // 👈 原本是 0，改為開始倒數
+            update_clock_display();                              // 刷新資訊
+            clock_is_bright = true;                              // 👈 原本是 false，改為 true
+            clock_dim_countdown = current_dim_timeout_sec * 10;  // 👈 原本是 0，改為開始倒數
             auto backlight = Board::GetInstance().GetBacklight();
             if (backlight)
                 backlight->SetBrightness(
@@ -4143,8 +4163,8 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
             memset(last_drawn_weather, 0, sizeof(last_drawn_weather));
             update_clock_display();
 
-            clock_is_bright = true;                            // 👈 原本是 false，改為 true
-            clock_dim_countdown = CLOCK_DIM_TIMEOUT_SEC * 10;  // 👈 原本是 0，改為開始倒數
+            clock_is_bright = true;                              // 👈 原本是 false，改為 true
+            clock_dim_countdown = current_dim_timeout_sec * 10;  // 👈 原本是 0，改為開始倒數
             auto backlight = Board::GetInstance().GetBacklight();
             if (backlight)
                 backlight->SetBrightness(
@@ -4157,7 +4177,7 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
             lv_obj_remove_flag(avatar_mouth, LV_OBJ_FLAG_HIDDEN);
             last_avatar_state = (DeviceState)-1;  // 強制刷新臉部
             clock_is_bright = true;
-            clock_dim_countdown = CLOCK_DIM_TIMEOUT_SEC * 10;
+            clock_dim_countdown = current_dim_timeout_sec * 10;
             auto backlight = Board::GetInstance().GetBacklight();
             if (backlight)
                 backlight->SetBrightness(current_max_brightness);
@@ -4306,8 +4326,10 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
     // ==============================================
     // 通用螢幕背光 5 秒自動變暗倒數 (適用於 AI待機、時間、天氣)
     // ==============================================
-    if (current_ui_mode == 3 || current_ui_mode == 6 ||
-        (current_ui_mode == 0 && Application::GetInstance().GetDeviceState() == kDeviceStateIdle)) {
+    if (current_dim_timeout_sec > 0 &&
+        (current_ui_mode == 3 || current_ui_mode == 6 ||
+         (current_ui_mode == 0 &&
+          Application::GetInstance().GetDeviceState() == kDeviceStateIdle))) {
         if (clock_is_bright && clock_dim_countdown > 0) {
             clock_dim_countdown--;
             if (clock_dim_countdown == 0) {
@@ -4315,11 +4337,10 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
                 if (backlight)
                     backlight->SetBrightness(BRIGHTNESS_DIM);
                 clock_is_bright = false;
-                ESP_LOGI("System", "10秒無操作，螢幕自動變暗");
+                ESP_LOGI("System", "%d秒無操作，螢幕自動變暗", current_dim_timeout_sec);
             }
         }
     }
-
     // --- 時鐘模式：每 1 秒更新一次時間文字。支援點亮、手動/自動 3 秒變暗 ---
     if (current_ui_mode == 3 || current_ui_mode == 6) {
         auto backlight = Board::GetInstance().GetBacklight();
@@ -4331,7 +4352,7 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
                 if (backlight)
                     backlight->SetBrightness(current_max_brightness);
                 clock_is_bright = true;
-                clock_dim_countdown = CLOCK_DIM_TIMEOUT_SEC * 10;  // 設定 5 秒倒數 (30 * 100ms)
+                clock_dim_countdown = current_dim_timeout_sec * 10;  // 設定 5 秒倒數 (30 * 100ms)
                 ESP_LOGI("Clock", "螢幕點亮！");
 
                 // 點亮螢幕的瞬間，順便叫背景工人去抓最新天氣！
@@ -5946,7 +5967,7 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
             backlight->SetBrightness(current_max_brightness);
 
         clock_is_bright = true;
-        clock_dim_countdown = CLOCK_DIM_TIMEOUT_SEC * 10;
+        clock_dim_countdown = current_dim_timeout_sec * 10;
 
         // 🧹 徹底刪除所有配件的殭屍動畫，防止背景繼續執行耗盡資源
         if (avatar_anger)
@@ -6123,6 +6144,12 @@ static void mqtt_event_handler(void* handler_args, esp_event_base_t base, int32_
                         int dim_b = cJSON_GetObjectItem(json, "dim_brightness")
                                         ? cJSON_GetObjectItem(json, "dim_brightness")->valueint
                                         : current_dim_brightness;
+                        int dim_t = cJSON_GetObjectItem(json, "dim_timeout_sec")
+                                        ? cJSON_GetObjectItem(json, "dim_timeout_sec")->valueint
+                                        : current_dim_timeout_sec;
+                        int eye_opa = cJSON_GetObjectItem(json, "eyeball_opacity")
+                                          ? cJSON_GetObjectItem(json, "eyeball_opacity")->valueint
+                                          : current_eyeball_opacity;
                         int auto_clk = cJSON_GetObjectItem(json, "auto_clock_sec")
                                            ? cJSON_GetObjectItem(json, "auto_clock_sec")->valueint
                                            : current_auto_clock_sec;
@@ -6168,50 +6195,67 @@ static void mqtt_event_handler(void* handler_args, esp_event_base_t base, int32_
                                  color_idx);
 
                         // 安排在主執行緒中更新 UI 與硬體
-                        Application::GetInstance().Schedule([vol, bright, dim_b, auto_clk, is_24h,
-                                                             color_idx, theme_str_copy = safe_theme,
-                                                             rot_mode, tv_thresh, tv_zero]() {
-                            auto codec = Board::GetInstance().GetAudioCodec();
-                            if (codec)
-                                codec->SetOutputVolume(vol);
+                        Application::GetInstance().Schedule(
+                            [vol, bright, dim_b, dim_t, eye_opa, auto_clk, is_24h, color_idx,
+                             theme_str_copy = safe_theme, rot_mode, tv_thresh, tv_zero]() {
+                                auto codec = Board::GetInstance().GetAudioCodec();
+                                if (codec)
+                                    codec->SetOutputVolume(vol);
 
-                            bool dim_changed = (dim_b != current_dim_brightness);
-                            current_max_brightness = bright;
-                            current_dim_brightness = dim_b;
-                            current_auto_clock_sec = auto_clk;
-                            current_clock_24h = is_24h;
-                            current_rotate_mode = rot_mode;
-                            current_tv_tilt_threshold = tv_thresh;
-                            current_tv_zero_offset = tv_zero;
+                                bool dim_changed = (dim_b != current_dim_brightness);
+                                current_max_brightness = bright;
+                                current_dim_brightness = dim_b;
+                                current_dim_timeout_sec = dim_t;
+                                current_auto_clock_sec = auto_clk;
+                                current_clock_24h = is_24h;
+                                current_rotate_mode = rot_mode;
+                                current_tv_tilt_threshold = tv_thresh;
+                                current_tv_zero_offset = tv_zero;
 
-                            auto backlight = Board::GetInstance().GetBacklight();
-                            if (backlight) {
-                                if (dim_changed) {
-                                    // 拖動暗屏亮度時即時預覽暗屏效果
-                                    clock_is_bright = false;
-                                    clock_dim_countdown = 0;
-                                    backlight->SetBrightness(current_dim_brightness);
-                                } else {
+                                auto backlight = Board::GetInstance().GetBacklight();
+                                if (backlight) {
+                                    if (dim_changed) {
+                                        // 拖動暗屏亮度時即時預覽暗屏效果
+                                        clock_is_bright = false;
+                                        clock_dim_countdown = 0;
+                                        backlight->SetBrightness(current_dim_brightness);
+                                    } else {
+                                        clock_is_bright = true;
+                                        clock_dim_countdown = current_dim_timeout_sec * 10;
+                                        backlight->SetBrightness(bright);
+                                    }
+                                }
+
+                                auto theme_obj =
+                                    LvglThemeManager::GetInstance().GetTheme(theme_str_copy);
+                                if (theme_obj && Board::GetInstance().GetDisplay()) {
+                                    Board::GetInstance().GetDisplay()->SetTheme(theme_obj);
+                                }
+
+                                if (auto disp = Board::GetInstance().GetDisplay()) {
+                                    DisplayLockGuard lock(disp);
+                                    apply_avatar_color(color_idx);
+                                    if (current_ui_mode == 3) {
+                                        update_clock_display();
+                                    }
+                                }
+                                // 若非預覽 Dim Brightness，更新倒數
+                                if (!dim_changed) {
                                     clock_is_bright = true;
-                                    clock_dim_countdown = CLOCK_DIM_TIMEOUT_SEC * 10;
+                                    clock_dim_countdown = current_dim_timeout_sec * 10;
                                     backlight->SetBrightness(bright);
                                 }
-                            }
 
-                            auto theme_obj =
-                                LvglThemeManager::GetInstance().GetTheme(theme_str_copy);
-                            if (theme_obj && Board::GetInstance().GetDisplay()) {
-                                Board::GetInstance().GetDisplay()->SetTheme(theme_obj);
-                            }
-
-                            if (auto disp = Board::GetInstance().GetDisplay()) {
-                                DisplayLockGuard lock(disp);
-                                apply_avatar_color(color_idx);
-                                if (current_ui_mode == 3) {
-                                    update_clock_display();
+                                // 在 DisplayLockGuard 內套用眼珠深淺：
+                                if (auto disp = Board::GetInstance().GetDisplay()) {
+                                    DisplayLockGuard lock(disp);
+                                    apply_avatar_color(color_idx);
+                                    apply_eyeball_style(eye_opa);
+                                    if (current_ui_mode == 3) {
+                                        update_clock_display();
+                                    }
                                 }
-                            }
-                        });
+                            });
                     }
                     // 🎛️ 情況 3：Android App 遠端快速切換模式 (Chat / Sleep / App / Game / Time /
                     // Weather)
@@ -6233,7 +6277,7 @@ static void mqtt_event_handler(void* handler_args, esp_event_base_t base, int32_
                                     current_ui_mode = 0;
                                     ui_mode_changed = true;
                                     clock_is_bright = true;
-                                    clock_dim_countdown = CLOCK_DIM_TIMEOUT_SEC * 10;
+                                    clock_dim_countdown = current_dim_timeout_sec * 10;
                                     if (backlight)
                                         backlight->SetBrightness(current_max_brightness);
                                     if (app.GetDeviceState() == kDeviceStateIdle &&
@@ -6261,7 +6305,7 @@ static void mqtt_event_handler(void* handler_args, esp_event_base_t base, int32_
                                     current_ui_mode = 4;
                                     ui_mode_changed = true;
                                     clock_is_bright = true;
-                                    clock_dim_countdown = CLOCK_DIM_TIMEOUT_SEC * 10;
+                                    clock_dim_countdown = current_dim_timeout_sec * 10;
                                     if (backlight)
                                         backlight->SetBrightness(current_max_brightness);
                                 } else if (mode_str == "game") {
@@ -6273,7 +6317,7 @@ static void mqtt_event_handler(void* handler_args, esp_event_base_t base, int32_
                                     current_ui_mode = 1;
                                     ui_mode_changed = true;
                                     clock_is_bright = true;
-                                    clock_dim_countdown = CLOCK_DIM_TIMEOUT_SEC * 10;
+                                    clock_dim_countdown = current_dim_timeout_sec * 10;
                                     if (backlight)
                                         backlight->SetBrightness(current_max_brightness);
                                 } else if (mode_str == "time") {
@@ -6285,7 +6329,7 @@ static void mqtt_event_handler(void* handler_args, esp_event_base_t base, int32_
                                     current_ui_mode = 3;
                                     ui_mode_changed = true;
                                     clock_is_bright = true;
-                                    clock_dim_countdown = CLOCK_DIM_TIMEOUT_SEC * 10;
+                                    clock_dim_countdown = current_dim_timeout_sec * 10;
                                     if (backlight)
                                         backlight->SetBrightness(current_max_brightness);
                                 } else if (mode_str == "weather") {
@@ -6297,7 +6341,7 @@ static void mqtt_event_handler(void* handler_args, esp_event_base_t base, int32_
                                     current_ui_mode = 6;
                                     ui_mode_changed = true;
                                     clock_is_bright = true;
-                                    clock_dim_countdown = CLOCK_DIM_TIMEOUT_SEC * 10;
+                                    clock_dim_countdown = current_dim_timeout_sec * 10;
                                     if (backlight)
                                         backlight->SetBrightness(current_max_brightness);
 
@@ -6370,6 +6414,13 @@ static void mqtt_init_task(void* pvParameters) {
                             int dim_b = cJSON_GetObjectItem(json, "dim_brightness")
                                             ? cJSON_GetObjectItem(json, "dim_brightness")->valueint
                                             : current_dim_brightness;
+                            int dim_t = cJSON_GetObjectItem(json, "dim_timeout_sec")
+                                            ? cJSON_GetObjectItem(json, "dim_timeout_sec")->valueint
+                                            : current_dim_timeout_sec;
+                            int eye_opa =
+                                cJSON_GetObjectItem(json, "eyeball_opacity")
+                                    ? cJSON_GetObjectItem(json, "eyeball_opacity")->valueint
+                                    : current_eyeball_opacity;
                             int auto_clk =
                                 cJSON_GetObjectItem(json, "auto_clock_sec")
                                     ? cJSON_GetObjectItem(json, "auto_clock_sec")->valueint
@@ -6408,15 +6459,21 @@ static void mqtt_init_task(void* pvParameters) {
                                      theme_str ? theme_str : "dark", color_idx);
 
                             Application::GetInstance().Schedule(
-                                [vol, bright, dim_b, auto_clk, is_24h, color_idx, rot_mode,
-                                 tv_thresh, tv_zero, theme_str_copy = std::string(theme_str)]() {
+                                [vol, bright, dim_b, dim_t, auto_clk, is_24h, color_idx, eye_opa,
+                                 rot_mode, tv_thresh, tv_zero,
+                                 theme_str_copy = std::string(theme_str)]() {
                                     current_max_brightness = bright;
                                     current_dim_brightness = dim_b;
+                                    current_dim_timeout_sec = dim_t;
                                     current_auto_clock_sec = auto_clk;
                                     current_clock_24h = is_24h;
                                     current_rotate_mode = rot_mode;
                                     current_tv_tilt_threshold = tv_thresh;
                                     current_tv_zero_offset = tv_zero;
+
+                                    if (clock_is_bright) {
+                                        clock_dim_countdown = current_dim_timeout_sec * 10;
+                                    }
 
                                     auto codec = Board::GetInstance().GetAudioCodec();
                                     if (codec)
@@ -6435,6 +6492,7 @@ static void mqtt_init_task(void* pvParameters) {
                                     if (auto disp = Board::GetInstance().GetDisplay()) {
                                         DisplayLockGuard lock(disp);
                                         apply_avatar_color(color_idx);
+                                        apply_eyeball_style(eye_opa);
                                     }
                                 });
                         }
@@ -6482,6 +6540,7 @@ void CustomApp_InitUI(lv_obj_t* parent) {
     // 設定系統時區為香港時間 (UTC+8)
     setenv("TZ", "HKT-8", 1);
     tzset();
+    lv_opa_t init_opa = (lv_opa_t)((current_eyeball_opacity * 255) / 100);
 
     avatar_theme_bg_color = lv_obj_get_style_bg_color(parent, LV_PART_MAIN);  // 白色
     // avatar_theme_color = lv_obj_get_style_text_color(parent, LV_PART_MAIN); //黑色
@@ -6516,7 +6575,7 @@ void CustomApp_InitUI(lv_obj_t* parent) {
     // 設定為眼白的 45% 寬、55% 高 (橢圓形瞳孔最可愛)
     lv_obj_set_size(left_eye_ball, lv_pct(EYE_BALL_W), lv_pct(EYE_BALL_H));
     lv_obj_set_style_bg_color(left_eye_ball, lv_color_black(), 0);  // 改為黑色
-    lv_obj_set_style_bg_opa(left_eye_ball, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_opa(left_eye_ball, init_opa, 0);
     lv_obj_set_style_radius(left_eye_ball, EYE_BALL_CORNER, 0);
     lv_obj_set_style_border_width(left_eye_ball, 0, 0);
     lv_obj_set_style_pad_all(left_eye_ball, 0, 0);
@@ -6545,7 +6604,7 @@ void CustomApp_InitUI(lv_obj_t* parent) {
     right_eye_ball = lv_obj_create(avatar_right_eye);
     lv_obj_set_size(right_eye_ball, lv_pct(EYE_BALL_W), lv_pct(EYE_BALL_H));
     lv_obj_set_style_bg_color(right_eye_ball, lv_color_black(), 0);  // 改為黑色
-    lv_obj_set_style_bg_opa(right_eye_ball, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_opa(right_eye_ball, init_opa, 0);
     lv_obj_set_style_radius(right_eye_ball, EYE_BALL_CORNER, 0);
     lv_obj_set_style_border_width(right_eye_ball, 0, 0);
     lv_obj_set_style_pad_all(right_eye_ball, 0, 0);
