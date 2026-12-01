@@ -62,6 +62,8 @@ int current_dim_timeout_sec = 10;      // 暗屏倒數秒數 (0 = 不自動變�
 int current_eyeball_opacity = 100;     // 眼珠深淺百分比 (20~100, 100=純黑)
 int cur_eye_base_w = 16;
 int cur_eye_base_h = 16;
+int cur_eye_corner = 4;
+int cur_eyeball_corner = 4;
 int cur_eye_pos_x = 30;
 int cur_eye_pos_y = -6;
 int cur_eyeball_size = 80;
@@ -86,8 +88,8 @@ int current_max_brightness = 100;
 #define EYE_POS_H cur_eye_pos_y
 #define EYE_HIGHLIGHT_W 50  // EYE_BALL的50%
 #define EYE_HIGHLIGHT_H 50  // EYE_BALL的50%
-#define EYE_CORNER 4        // (LV_RADIUS_CIRCLE)
-#define EYE_BALL_CORNER 4   // (LV_RADIUS_CIRCLE)
+#define EYE_CORNER cur_eye_corner
+#define EYE_BALL_CORNER cur_eyeball_corner
 #define MOUTH_BASE_W cur_mouth_base_w
 #define MOUTH_BASE_H 4
 #define MOUTH_POS_H cur_mouth_pos_y
@@ -966,8 +968,8 @@ static void realign_avatar_parts() {
                      EYE_POS_H - (EYE_BASE_H / 2) - 8);
 }
 
-static void apply_face_geometry(int eye_w, int eye_h, int eye_x, int eye_y, int eyeball_sz,
-                                int mouth_w, int mouth_y) {
+static void apply_face_geometry(int eye_w, int eye_h, int eye_corner, int eye_x, int eye_y,
+                                int eyeball_sz, int mouth_w, int mouth_y) {
     if (eye_w < 8)
         eye_w = 8;
     if (eye_w > 46)
@@ -976,6 +978,10 @@ static void apply_face_geometry(int eye_w, int eye_h, int eye_x, int eye_y, int 
         eye_h = 8;
     if (eye_h > 50)
         eye_h = 50;
+    if (eye_corner < 0)
+        eye_corner = 0;
+    if (eye_corner > 25)
+        eye_corner = 25;
     if (eye_x < 14)
         eye_x = 14;
     if (eye_x > 52)
@@ -999,16 +1005,31 @@ static void apply_face_geometry(int eye_w, int eye_h, int eye_x, int eye_y, int 
 
     cur_eye_base_w = eye_w;
     cur_eye_base_h = eye_h;
+    cur_eye_corner = eye_corner;
+    cur_eyeball_corner = (eye_corner * eyeball_sz + 50) / 100;
     cur_eye_pos_x = eye_x;
     cur_eye_pos_y = eye_y;
     cur_eyeball_size = eyeball_sz;
     cur_mouth_base_w = mouth_w;
     cur_mouth_pos_y = mouth_y;
 
-    if (left_eye_ball)
+    if (avatar_left_eye)
+        lv_obj_set_style_radius(avatar_left_eye, cur_eye_corner, 0);
+    if (avatar_right_eye)
+        lv_obj_set_style_radius(avatar_right_eye, cur_eye_corner, 0);
+
+    if (left_eye_ball) {
         lv_obj_set_size(left_eye_ball, lv_pct(cur_eyeball_size), lv_pct(cur_eyeball_size));
-    if (right_eye_ball)
+        lv_obj_set_style_radius(left_eye_ball, cur_eyeball_corner, 0);
+    }
+    if (right_eye_ball) {
         lv_obj_set_size(right_eye_ball, lv_pct(cur_eyeball_size), lv_pct(cur_eyeball_size));
+        lv_obj_set_style_radius(right_eye_ball, cur_eyeball_corner, 0);
+    }
+    if (left_eye_highlight)
+        lv_obj_set_style_radius(left_eye_highlight, cur_eyeball_corner, 0);
+    if (right_eye_highlight)
+        lv_obj_set_style_radius(right_eye_highlight, cur_eyeball_corner, 0);
 
     realign_avatar_parts();
 
@@ -6332,6 +6353,9 @@ static void mqtt_event_handler(void* handler_args, esp_event_base_t base, int32_
                         int eye_h = cJSON_GetObjectItem(json, "eye_height")
                                         ? cJSON_GetObjectItem(json, "eye_height")->valueint
                                         : cur_eye_base_h;
+                        int eye_corner = cJSON_GetObjectItem(json, "eye_corner")
+                                             ? cJSON_GetObjectItem(json, "eye_corner")->valueint
+                                             : cur_eye_corner;
                         int eye_x = cJSON_GetObjectItem(json, "eye_x")
                                         ? cJSON_GetObjectItem(json, "eye_x")->valueint
                                         : cur_eye_pos_x;
@@ -6393,8 +6417,8 @@ static void mqtt_event_handler(void* handler_args, esp_event_base_t base, int32_
 
                         // 安排在主執行緒中更新 UI 與硬體
                         Application::GetInstance().Schedule(
-                            [vol, bright, dim_b, dim_t, eye_opa, eye_w, eye_h, eye_x, eye_y,
-                             eyeball_sz, mouth_w, mouth_y, auto_clk, is_24h, color_idx,
+                            [vol, bright, dim_b, dim_t, eye_opa, eye_w, eye_h, eye_corner, eye_x,
+                             eye_y, eyeball_sz, mouth_w, mouth_y, auto_clk, is_24h, color_idx,
                              theme_str_copy = safe_theme, rot_mode, tv_thresh, tv_zero]() {
                                 auto codec = Board::GetInstance().GetAudioCodec();
                                 if (codec)
@@ -6449,8 +6473,8 @@ static void mqtt_event_handler(void* handler_args, esp_event_base_t base, int32_
                                     DisplayLockGuard lock(disp);
                                     apply_avatar_color(color_idx);
                                     apply_eyeball_style(eye_opa);
-                                    apply_face_geometry(eye_w, eye_h, eye_x, eye_y, eyeball_sz,
-                                                        mouth_w, mouth_y);
+                                    apply_face_geometry(eye_w, eye_h, eye_corner, eye_x, eye_y,
+                                                        eyeball_sz, mouth_w, mouth_y);
                                     if (current_ui_mode == 3) {
                                         update_clock_display();
                                     }
@@ -6627,6 +6651,9 @@ static void mqtt_init_task(void* pvParameters) {
                             int eye_h = cJSON_GetObjectItem(json, "eye_height")
                                             ? cJSON_GetObjectItem(json, "eye_height")->valueint
                                             : cur_eye_base_h;
+                            int eye_corner = cJSON_GetObjectItem(json, "eye_corner")
+                                                 ? cJSON_GetObjectItem(json, "eye_corner")->valueint
+                                                 : cur_eye_corner;
                             int eye_x = cJSON_GetObjectItem(json, "eye_x")
                                             ? cJSON_GetObjectItem(json, "eye_x")->valueint
                                             : cur_eye_pos_x;
@@ -6682,8 +6709,9 @@ static void mqtt_init_task(void* pvParameters) {
 
                             Application::GetInstance().Schedule(
                                 [vol, bright, dim_b, dim_t, auto_clk, is_24h, color_idx, eye_opa,
-                                 eye_w, eye_h, eye_x, eye_y, eyeball_sz, mouth_w, mouth_y, rot_mode,
-                                 tv_thresh, tv_zero, theme_str_copy = std::string(theme_str)]() {
+                                 eye_w, eye_h, eye_corner, eye_x, eye_y, eyeball_sz, mouth_w,
+                                 mouth_y, rot_mode, tv_thresh, tv_zero,
+                                 theme_str_copy = std::string(theme_str)]() {
                                     current_max_brightness = bright;
                                     current_dim_brightness = dim_b;
                                     current_dim_timeout_sec = dim_t;
@@ -6715,8 +6743,8 @@ static void mqtt_init_task(void* pvParameters) {
                                         DisplayLockGuard lock(disp);
                                         apply_avatar_color(color_idx);
                                         apply_eyeball_style(eye_opa);
-                                        apply_face_geometry(eye_w, eye_h, eye_x, eye_y, eyeball_sz,
-                                                            mouth_w, mouth_y);
+                                        apply_face_geometry(eye_w, eye_h, eye_corner, eye_x, eye_y,
+                                                            eyeball_sz, mouth_w, mouth_y);
                                     }
                                 });
                         }
