@@ -7090,21 +7090,21 @@ void CustomApp_InitUI(lv_obj_t* parent) {
     lv_obj_set_style_border_width(avatar_confuse, 0, 0);
     lv_obj_set_style_pad_all(avatar_confuse, 0, 0);
     lv_obj_clear_flag(avatar_confuse, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_align(avatar_confuse, LV_ALIGN_CENTER, 0, EYE_POS_H + 1);
+    lv_obj_align(avatar_confuse, LV_ALIGN_CENTER, 0, EYE_POS_H);
 
     lv_obj_t* confuse_eye_l = lv_obj_create(avatar_confuse);
-    lv_obj_set_size(confuse_eye_l, 16, 18);
+    lv_obj_set_size(confuse_eye_l, 18, 20);
     lv_obj_set_style_bg_color(confuse_eye_l, avatar_theme_color, 0);
     lv_obj_set_style_border_width(confuse_eye_l, 0, 0);  // 修正：確保邊框為 0
-    lv_obj_set_style_radius(confuse_eye_l, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_radius(confuse_eye_l, 9, 0);
     lv_obj_align(confuse_eye_l, LV_ALIGN_BOTTOM_MID, EYE_POS_L + 6, 0);
     lv_obj_clear_flag(confuse_eye_l, LV_OBJ_FLAG_SCROLLABLE);
 
     lv_obj_t* confuse_eye_r = lv_obj_create(avatar_confuse);
-    lv_obj_set_size(confuse_eye_r, 16, 18);
+    lv_obj_set_size(confuse_eye_r, 18, 20);
     lv_obj_set_style_bg_color(confuse_eye_r, avatar_theme_color, 0);
     lv_obj_set_style_border_width(confuse_eye_r, 0, 0);  // 修正：確保邊框為 0
-    lv_obj_set_style_radius(confuse_eye_r, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_radius(confuse_eye_r, 9, 0);
     lv_obj_align(confuse_eye_r, LV_ALIGN_BOTTOM_MID, EYE_POS_R + 6, 0);
     lv_obj_clear_flag(confuse_eye_r, LV_OBJ_FLAG_SCROLLABLE);
 
@@ -7718,7 +7718,7 @@ void CustomApp_SetEmotion(const char* emotion) {
         }
     } else if (emo_str == "confused") {
         // 無奈表情：左眼變扁、右眼縮小，嘴巴變成一條扁平橫線
-        set_eye_size(EYE_BASE_W + 6, 9);
+        set_eye_size(EYE_BASE_W + 6, 6);
         lv_obj_align(avatar_left_eye, LV_ALIGN_CENTER, EYE_POS_L, EYE_POS_H - 1);
         lv_obj_align(avatar_right_eye, LV_ALIGN_CENTER, EYE_POS_R, EYE_POS_H - 1);
         if (left_eye_ball)
