@@ -321,6 +321,9 @@ static lv_obj_t* menu_title_label = nullptr;  // <--- 用來動態改變標題
 static DeviceState last_avatar_state = (DeviceState)-1;
 static int idle_to_clock_counter = 0;
 static bool is_tarot_mode = false;
+static volatile bool is_long_note_mode = false;
+static lv_obj_t* long_note_rec_badge = nullptr;
+static lv_obj_t* long_note_rec_dot = nullptr;
 
 volatile int current_system_mode = 0;  // 0: AI, 1: 遊戲選單, 2: 遊戲中
 volatile int current_ui_mode = 0;
@@ -3263,6 +3266,13 @@ static void start_mouth_animation() {
 void CustomApp_OnChatMessage(const char* role, const char* content) {
     // 全域靜音攔截器 (讓 AI 在遊戲中徹底閉嘴)
     if (strcmp(role, "assistant") == 0) {
+        if (content != nullptr && is_long_note_mode) {
+            if (strstr(content, "已經幫你用") != nullptr ||
+                strstr(content, "已經取消咗") != nullptr ||
+                strstr(content, "取消咗啦") != nullptr) {
+                is_long_note_mode = false;
+            }
+        }
         // 👇👇👇 [新增] 尋找設備的「免死金牌」：只要內容包含關鍵字，絕對不攔截！
         if (content != nullptr && strstr(content, "[FIND_ME]") != nullptr) {
             return;
@@ -3277,6 +3287,41 @@ void CustomApp_OnChatMessage(const char* role, const char* content) {
 
     if (strcmp(role, "user") == 0 && content != nullptr) {
         std::string text(content);
+
+        // 📝 長紀錄 / 錄音筆記 模式狀態同步
+        if (!is_long_note_mode) {
+            if (text.find("長紀錄") != std::string::npos ||
+                text.find("長記錄") != std::string::npos ||
+                text.find("長筆記") != std::string::npos ||
+                text.find("长记录") != std::string::npos ||
+                text.find("长笔记") != std::string::npos ||
+                text.find("連續記錄") != std::string::npos ||
+                text.find("连续记录") != std::string::npos ||
+                text.find("分段記錄") != std::string::npos ||
+                text.find("分段记录") != std::string::npos ||
+                text.find("錄音筆記") != std::string::npos ||
+                text.find("录音笔记") != std::string::npos ||
+                text.find("準備記") != std::string::npos ||
+                text.find("准备记") != std::string::npos) {
+                is_long_note_mode = true;
+                ESP_LOGI("LongNote", "🔴 進入長紀錄模式，顯示 REC 提示並暫停休眠");
+            }
+        } else {
+            if (text.find("係咁多") != std::string::npos ||
+                text.find("系咁多") != std::string::npos ||
+                text.find("講完") != std::string::npos || text.find("讲完") != std::string::npos ||
+                text.find("記完") != std::string::npos || text.find("记完") != std::string::npos ||
+                text.find("搞掂") != std::string::npos ||
+                text.find("就係咁") != std::string::npos ||
+                text.find("寫入") != std::string::npos || text.find("写入") != std::string::npos ||
+                text.find("取消") != std::string::npos ||
+                text.find("唔記啦") != std::string::npos ||
+                text.find("唔记啦") != std::string::npos ||
+                text.find("作廢") != std::string::npos) {
+                is_long_note_mode = false;
+                ESP_LOGI("LongNote", "⬛ 結束長紀錄模式，恢復正常休眠計時");
+            }
+        }
 
         // 🌟 新增：塔羅模式防休眠攔截
         if (text.find("抽牌") != std::string::npos || text.find("占卜") != std::string::npos ||
@@ -5561,6 +5606,34 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
         }
     }
 
+    // 🔴 長紀錄模式：右上角 REC 閃爍提示 + 維持螢幕亮度
+    if (long_note_rec_badge) {
+        if (is_long_note_mode && current_ui_mode == 0) {
+            lv_obj_remove_flag(long_note_rec_badge, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_move_foreground(long_note_rec_badge);
+            static int rec_blink_tick = 0;
+            rec_blink_tick = (rec_blink_tick + 1) % 10;
+            if (long_note_rec_dot) {
+                lv_obj_set_style_bg_color(
+                    long_note_rec_dot,
+                    (rec_blink_tick < 5) ? lv_color_hex(0xFF2222) : lv_color_hex(0x551111), 0);
+            }
+        } else {
+            lv_obj_add_flag(long_note_rec_badge, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+
+    if (is_long_note_mode) {
+        idle_to_clock_counter = 0;
+        if (!clock_is_bright) {
+            auto backlight = Board::GetInstance().GetBacklight();
+            if (backlight)
+                backlight->SetBrightness(current_max_brightness);
+        }
+        clock_is_bright = true;
+        clock_dim_countdown = current_dim_timeout_sec * 10;
+    }
+
     // ==============================================
     // 通用螢幕背光 5 秒自動變暗倒數 (適用於 AI待機、時間、天氣)
     // ==============================================
@@ -7114,7 +7187,7 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
         DeviceState sys_state = Application::GetInstance().GetDeviceState();
 
         // 只要不是正在講話或聆聽，且不在時鐘模式，就累加計時器
-        if (sys_state == kDeviceStateIdle && current_ui_mode != 3 &&
+        if (sys_state == kDeviceStateIdle && current_ui_mode != 3 && !is_long_note_mode &&
             (is_tarot_mode || current_auto_clock_sec > 0)) {
             idle_to_clock_counter++;
 
@@ -8717,6 +8790,32 @@ void CustomApp_InitUI(lv_obj_t* parent) {
     lv_obj_align(bus_t2_label, LV_ALIGN_CENTER, 0, 30);
 
     lv_obj_add_flag(bg_bus, LV_OBJ_FLAG_HIDDEN);  // 預設隱藏
+
+    // 🔴 長紀錄 REC 指示膠囊
+    long_note_rec_badge = lv_obj_create(parent);
+    lv_obj_set_size(long_note_rec_badge, 68, 24);
+    lv_obj_set_style_bg_color(long_note_rec_badge, lv_color_hex(0x1A1A1A), 0);
+    lv_obj_set_style_bg_opa(long_note_rec_badge, LV_OPA_80, 0);
+    lv_obj_set_style_radius(long_note_rec_badge, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_border_color(long_note_rec_badge, lv_color_hex(0xFF3333), 0);
+    lv_obj_set_style_border_width(long_note_rec_badge, 1, 0);
+    lv_obj_set_style_pad_all(long_note_rec_badge, 0, 0);
+    lv_obj_clear_flag(long_note_rec_badge, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_align(long_note_rec_badge, LV_ALIGN_TOP_RIGHT, -6, 28);
+
+    long_note_rec_dot = lv_obj_create(long_note_rec_badge);
+    lv_obj_set_size(long_note_rec_dot, 8, 8);
+    lv_obj_set_style_radius(long_note_rec_dot, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(long_note_rec_dot, lv_color_hex(0xFF2222), 0);
+    lv_obj_set_style_border_width(long_note_rec_dot, 0, 0);
+    lv_obj_align(long_note_rec_dot, LV_ALIGN_LEFT_MID, 8, 0);
+
+    lv_obj_t* rec_lbl = lv_label_create(long_note_rec_badge);
+    lv_label_set_text(rec_lbl, "REC");
+    lv_obj_set_style_text_color(rec_lbl, lv_color_white(), 0);
+    lv_obj_align(rec_lbl, LV_ALIGN_RIGHT_MID, -8, 0);
+
+    lv_obj_add_flag(long_note_rec_badge, LV_OBJ_FLAG_HIDDEN);
 
     // 建立背景任務
     xTaskCreate(bus_fetch_task, "bus_task", 4096, NULL, 5, &bus_task_handle);
