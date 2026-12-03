@@ -248,7 +248,6 @@ static DeviceState last_avatar_state = (DeviceState)-1;
 static int idle_to_clock_counter = 0;
 static bool is_tarot_mode = false;
 static volatile bool is_long_note_mode = false;
-static lv_obj_t* long_note_rec_badge = nullptr;
 static lv_obj_t* long_note_rec_dot = nullptr;
 
 volatile int current_system_mode = 0;  // 0: AI, 1: 遊戲選單, 2: 遊戲中
@@ -4566,19 +4565,17 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
     }
 
     // 🔴 長紀錄模式：右上角 REC 閃爍提示 + 維持螢幕亮度
-    if (long_note_rec_badge) {
+    if (long_note_rec_dot) {
         if (is_long_note_mode && current_ui_mode == 0) {
-            lv_obj_remove_flag(long_note_rec_badge, LV_OBJ_FLAG_HIDDEN);
-            lv_obj_move_foreground(long_note_rec_badge);
+            lv_obj_remove_flag(long_note_rec_dot, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_move_foreground(long_note_rec_dot);
             static int rec_blink_tick = 0;
             rec_blink_tick = (rec_blink_tick + 1) % 10;
-            if (long_note_rec_dot) {
-                lv_obj_set_style_bg_color(
-                    long_note_rec_dot,
-                    (rec_blink_tick < 5) ? lv_color_hex(0xFF2222) : lv_color_hex(0x551111), 0);
-            }
+            lv_obj_set_style_bg_color(
+                long_note_rec_dot,
+                (rec_blink_tick < 5) ? lv_color_hex(0xFF2222) : lv_color_hex(0x551111), 0);
         } else {
-            lv_obj_add_flag(long_note_rec_badge, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(long_note_rec_dot, LV_OBJ_FLAG_HIDDEN);
         }
     }
 
@@ -7580,31 +7577,16 @@ void CustomApp_InitUI(lv_obj_t* parent) {
     lv_obj_add_flag(bg_bus, LV_OBJ_FLAG_HIDDEN);  // 預設隱藏
 
     // 🔴 長紀錄 REC 指示膠囊
-    long_note_rec_badge = lv_obj_create(parent);
-    lv_obj_set_size(long_note_rec_badge, 48, 18);
-    lv_obj_set_style_bg_color(long_note_rec_badge, lv_color_hex(0x1A1A1A), 0);
-    lv_obj_set_style_bg_opa(long_note_rec_badge, LV_OPA_80, 0);
-    lv_obj_set_style_radius(long_note_rec_badge, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_border_color(long_note_rec_badge, lv_color_hex(0xFF3333), 0);
-    lv_obj_set_style_border_width(long_note_rec_badge, 1, 0);
-    lv_obj_set_style_pad_all(long_note_rec_badge, 0, 0);
-    lv_obj_clear_flag(long_note_rec_badge, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_align(long_note_rec_badge, LV_ALIGN_TOP_RIGHT, -4, 4);
-
-    long_note_rec_dot = lv_obj_create(long_note_rec_badge);
-    lv_obj_set_size(long_note_rec_dot, 7, 7);
+    long_note_rec_dot = lv_obj_create(parent);
+    lv_obj_set_size(long_note_rec_dot, 10, 10);
     lv_obj_set_style_radius(long_note_rec_dot, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_color(long_note_rec_dot, lv_color_hex(0xFF2222), 0);
+    lv_obj_set_style_bg_opa(long_note_rec_dot, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(long_note_rec_dot, 0, 0);
-    lv_obj_align(long_note_rec_dot, LV_ALIGN_LEFT_MID, 6, 0);
+    lv_obj_clear_flag(long_note_rec_dot, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_align(long_note_rec_dot, LV_ALIGN_TOP_RIGHT, -6, 8);
 
-    lv_obj_t* rec_lbl = lv_label_create(long_note_rec_badge);
-    lv_label_set_text(rec_lbl, "REC");
-    lv_obj_set_style_text_color(rec_lbl, lv_color_white(), 0);
-    // lv_obj_set_style_text_font(rec_lbl, &lv_font_montserrat_12, 0);
-    lv_obj_align(rec_lbl, LV_ALIGN_RIGHT_MID, -6, 0);
-
-    lv_obj_add_flag(long_note_rec_badge, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(long_note_rec_dot, LV_OBJ_FLAG_HIDDEN);
 
     // 啟動觸摸喚醒任務
     xTaskCreate(touch_wake_task, "touch_task", 4096, NULL, 5, NULL);
