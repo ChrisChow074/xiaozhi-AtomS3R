@@ -776,6 +776,56 @@ static void sync_avatar_bg_color() {
     }
 }
 
+static void sync_eyeballs_visibility() {
+    bool show_left = false;
+    bool show_right = false;
+
+    if (current_eyeball_opacity > 0) {
+        if (current_active_emotion == "neutral" || current_active_emotion == "idle" ||
+            current_active_emotion == "" || current_active_emotion == "surprised" ||
+            current_active_emotion == "shocked" || current_active_emotion == "silly" ||
+            current_active_emotion == "thinking" || current_active_emotion == "angry") {
+            show_left = true;
+            show_right = true;
+        } else if (current_active_emotion == "winking" || current_active_emotion == "kissy") {
+            show_left = true;
+            show_right = false;
+        }
+        // 其餘如 happy / loving / laughing / relaxed / crying /
+        // delicious / embarrassed / confused / sad / sleepy / cool 皆保持隱藏
+    }
+
+    if (left_eye_ball) {
+        if (show_left) {
+            lv_obj_remove_flag(left_eye_ball, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_move_foreground(left_eye_ball);
+        } else {
+            lv_obj_add_flag(left_eye_ball, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+    if (right_eye_ball) {
+        if (show_right) {
+            lv_obj_remove_flag(right_eye_ball, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_move_foreground(right_eye_ball);
+        } else {
+            lv_obj_add_flag(right_eye_ball, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+
+    // 同步隱藏或顯示 cool 表情眼睛中央的兩個 6x8 黑點
+    if (avatar_cool && lv_obj_get_child_cnt(avatar_cool) >= 4) {
+        lv_obj_t* cl_hl = lv_obj_get_child(avatar_cool, 1);
+        lv_obj_t* cr_hl = lv_obj_get_child(avatar_cool, 3);
+        if (current_eyeball_opacity <= 0) {
+            lv_obj_add_flag(cl_hl, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(cr_hl, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_remove_flag(cl_hl, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_remove_flag(cr_hl, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+}
+
 static void apply_eyeball_style(int opacity_pct) {
     if (opacity_pct < 0)
         opacity_pct = 0;
@@ -792,6 +842,7 @@ static void apply_eyeball_style(int opacity_pct) {
         lv_obj_set_style_bg_color(right_eye_ball, lv_color_black(), 0);
         lv_obj_set_style_bg_opa(right_eye_ball, opa, 0);
     }
+    sync_eyeballs_visibility();
 }
 
 static void realign_avatar_parts() {
@@ -4022,11 +4073,6 @@ static void reset_avatar_geometry() {
 
 // --- 定時器：控制畫面刷新與狀態 ---
 static void custom_app_timer_cb(lv_timer_t* timer) {
-    /*
-    if (esp_timer_get_time() < 2500000ULL) {
-        return;
-    }*/
-
     // ==============================================
     // 【最高優先級】如果正在顯示巴士資訊，蓋住一切畫面 8 秒鐘！
     // ==============================================
@@ -7269,35 +7315,41 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
             if (idle_anim_timer > 0) {
                 idle_anim_timer--;
                 if (idle_anim_timer == 0) {
-                    if (idle_anim_state == 0) {
-                        // 決定下一個動作：隨機 2~3 次「四處看」後，來 1 次「打呵欠」
-                        if (idle_look_count < (2 + esp_random() % 2)) {
-                            // [動作] 四處看 (此時眨眼動畫依然自然運行！)
-                            current_look_pattern = esp_random() % 6;
-                            trigger_idle_look();
-                            idle_anim_state = 1;
-                            idle_anim_timer = 15;  // 四處看動畫耗時 1.5 秒 (15*100ms)
-                            idle_look_count++;
-                        } else {
-                            // [動作] 打呵欠
-                            lv_anim_del(avatar_left_eye,
-                                        anim_blink_cb);  // 暫停普通眨眼，專心打呵欠
-                            lv_anim_del(avatar_right_eye, anim_blink_cb);
-                            start_eye_snore_animation();
-                            start_mouth_animation();
-                            idle_anim_state = 2;
-                            idle_anim_timer = 30;  // 打呵欠動畫耗時 3.0 秒
-                            idle_look_count = 0;
+                    if (current_active_emotion == "neutral") {
+                        if (idle_anim_state == 0) {
+                            // 決定下一個動作：隨機 2~3 次「四處看」後，來 1 次「打呵欠」
+                            if (idle_look_count < (2 + esp_random() % 2)) {
+                                // [動作] 四處看 (此時眨眼動畫依然自然運行！)
+                                current_look_pattern = esp_random() % 6;
+                                trigger_idle_look();
+                                idle_anim_state = 1;
+                                idle_anim_timer = 15;  // 四處看動畫耗時 1.5 秒 (15*100ms)
+                                idle_look_count++;
+                            } else {
+                                // [動作] 打呵欠
+                                lv_anim_del(avatar_left_eye,
+                                            anim_blink_cb);  // 暫停普通眨眼，專心打呵欠
+                                lv_anim_del(avatar_right_eye, anim_blink_cb);
+                                start_eye_snore_animation();
+                                start_mouth_animation();
+                                idle_anim_state = 2;
+                                idle_anim_timer = 30;  // 打呵欠動畫耗時 3.0 秒
+                                idle_look_count = 0;
+                            }
+                        } else if (idle_anim_state == 1) {
+                            // 四處看結束，回到待機
+                            idle_anim_state = 0;
+                            idle_anim_timer =
+                                20 + esp_random() % 30;  // 隨機等待 2~5 秒後做下一個動作
+                        } else if (idle_anim_state == 2) {
+                            // 打呵欠結束，恢復眨眼，回到待機
+                            start_blink_animation();
+                            idle_anim_state = 0;
+                            idle_anim_timer =
+                                30 + esp_random() % 40;  // 隨機等待 3~7 秒後做下一個動作
                         }
-                    } else if (idle_anim_state == 1) {
-                        // 四處看結束，回到待機
-                        idle_anim_state = 0;
-                        idle_anim_timer = 20 + esp_random() % 30;  // 隨機等待 2~5 秒後做下一個動作
-                    } else if (idle_anim_state == 2) {
-                        // 打呵欠結束，恢復眨眼，回到待機
-                        start_blink_animation();
-                        idle_anim_state = 0;
-                        idle_anim_timer = 30 + esp_random() % 40;  // 隨機等待 3~7 秒後做下一個動作
+                    } else {
+                        idle_anim_timer = 10;
                     }
                 }
             }
@@ -7308,7 +7360,10 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
     last_avatar_state = current_state;
 
     // 清除舊動畫
-    lv_anim_del(avatar_mouth, NULL);
+    if (avatar_mouth_laugh)
+        lv_anim_del(avatar_mouth_laugh, NULL);
+    if (avatar_mouth_happy)
+        lv_anim_del(avatar_mouth_happy, NULL);
     lv_anim_del(avatar_left_eye, NULL);
     lv_anim_del(avatar_right_eye, NULL);
 
@@ -7332,15 +7387,8 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
             lv_obj_align(avatar_mouth, LV_ALIGN_CENTER, 0, get_cur_mouth_pos_h());
         }
 
-        // 2. 確保眼球顯示 (任何情緒下聆聽都應該顯示眼球)
-        if (left_eye_ball) {
-            lv_obj_remove_flag(left_eye_ball, LV_OBJ_FLAG_HIDDEN);
-            lv_obj_move_foreground(left_eye_ball);
-        }
-        if (right_eye_ball) {
-            lv_obj_remove_flag(right_eye_ball, LV_OBJ_FLAG_HIDDEN);
-            lv_obj_move_foreground(right_eye_ball);
-        }
+        // 2. 交由統一函式判斷是否顯示眼球（0% 或瞇瞇眼時保持隱藏）
+        sync_eyeballs_visibility();
     } else if (current_state == kDeviceStateSpeaking) {
         if (backlight)
             backlight->SetBrightness(current_max_brightness);
@@ -7426,20 +7474,11 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
         lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
         lv_anim_start(&a);
 
-        // 6. 確保黑眼球強制顯示，並拉到最上層
-        if (current_active_emotion != "sleepy" && current_active_emotion != "winking") {
-            if (left_eye_ball) {
-                lv_obj_remove_flag(left_eye_ball, LV_OBJ_FLAG_HIDDEN);
-                lv_obj_move_foreground(left_eye_ball);
-            }
-            if (right_eye_ball) {
-                lv_obj_remove_flag(right_eye_ball, LV_OBJ_FLAG_HIDDEN);
-                lv_obj_move_foreground(right_eye_ball);
-            }
-            // 只有普通或生氣狀態才眨眼，避免破壞其他瞇瞇眼的表情
-            if (current_active_emotion == "neutral" || current_active_emotion == "angry") {
-                start_blink_animation();
-            }
+        // 6. 交由統一函式判斷眼球顯示（避免在 0% 或笑眼/閉眼時硬塞出眼球）
+        sync_eyeballs_visibility();
+        // 只有普通或生氣狀態才眨眼，避免破壞其他瞇瞇眼的表情
+        if (current_active_emotion == "neutral" || current_active_emotion == "angry") {
+            start_blink_animation();
         }
     } else {  // 進入待機狀態 (首次切換進來時執行一次)
         auto backlight = Board::GetInstance().GetBacklight();
@@ -7459,10 +7498,7 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
         set_eye_size(EYE_BASE_W, EYE_BASE_H);
         lv_obj_set_style_radius(avatar_left_eye, EYE_CORNER, 0);
         lv_obj_set_style_radius(avatar_right_eye, EYE_CORNER, 0);
-        if (left_eye_ball)
-            lv_obj_remove_flag(left_eye_ball, LV_OBJ_FLAG_HIDDEN);
-        if (right_eye_ball)
-            lv_obj_remove_flag(right_eye_ball, LV_OBJ_FLAG_HIDDEN);
+        sync_eyeballs_visibility();
         if (left_eye_highlight)
             lv_obj_remove_flag(left_eye_highlight, LV_OBJ_FLAG_HIDDEN);
         if (right_eye_highlight)
@@ -8847,6 +8883,16 @@ void CustomApp_SetEmotion(const char* emotion) {
 
     // 1. 每次變換表情前，停止所有可能在跑的動畫
     lv_anim_del(avatar_mouth, NULL);
+    if (avatar_mouth_laugh) {
+        lv_anim_del(avatar_mouth_laugh, NULL);
+        lv_obj_set_height(avatar_mouth_laugh, 30);
+    }
+    if (avatar_mouth_happy) {
+        lv_anim_del(avatar_mouth_happy, NULL);
+        lv_obj_set_height(avatar_mouth_happy, 19);
+    }
+    if (avatar_surprised_eye)
+        lv_anim_del(avatar_surprised_eye, NULL);
     lv_anim_del(avatar_left_eye, NULL);
     lv_anim_del(avatar_right_eye, NULL);
     if (avatar_heart)
@@ -8923,7 +8969,7 @@ void CustomApp_SetEmotion(const char* emotion) {
         if (right_eye_ball)
             lv_obj_add_flag(right_eye_ball, LV_OBJ_FLAG_HIDDEN);
 
-        lv_obj_set_size(avatar_mouth, 25, 12);
+        lv_obj_add_flag(avatar_mouth, LV_OBJ_FLAG_HIDDEN);
         lv_obj_set_style_radius(avatar_mouth, 8, 0);
 
         // 顯示愛心
@@ -9144,7 +9190,7 @@ void CustomApp_SetEmotion(const char* emotion) {
         if (right_eye_ball)
             lv_obj_add_flag(right_eye_ball, LV_OBJ_FLAG_HIDDEN);
 
-        lv_obj_set_size(avatar_mouth, 1, 1);
+        lv_obj_add_flag(avatar_mouth, LV_OBJ_FLAG_HIDDEN);
 
         if (avatar_embrassing) {
             lv_obj_remove_flag(avatar_embrassing, LV_OBJ_FLAG_HIDDEN);
@@ -9163,7 +9209,7 @@ void CustomApp_SetEmotion(const char* emotion) {
         if (right_eye_ball)
             lv_obj_add_flag(right_eye_ball, LV_OBJ_FLAG_HIDDEN);
 
-        lv_obj_set_size(avatar_mouth, 1, 1);
+        lv_obj_add_flag(avatar_mouth, LV_OBJ_FLAG_HIDDEN);
         if (avatar_mouth_laugh) {
             lv_obj_remove_flag(avatar_mouth_laugh, LV_OBJ_FLAG_HIDDEN);
             lv_anim_t a;
@@ -9178,10 +9224,9 @@ void CustomApp_SetEmotion(const char* emotion) {
         }
     } else if (emo_str == "cool") {
         set_eye_size(EYE_BASE_W, EYE_BASE_H);
-        // lv_obj_set_size(avatar_mouth, 1, 1);
+        lv_obj_add_flag(avatar_mouth, LV_OBJ_FLAG_HIDDEN);
 
         if (avatar_mouth_happy) {
-            lv_obj_remove_flag(avatar_mouth, LV_OBJ_FLAG_HIDDEN);
             lv_obj_remove_flag(avatar_mouth_happy, LV_OBJ_FLAG_HIDDEN);
         }
         if (avatar_cool) {
@@ -9212,7 +9257,7 @@ void CustomApp_SetEmotion(const char* emotion) {
         lv_anim_start(&a);
     } else if (emo_str == "relaxed") {
         set_eye_size(EYE_BASE_W, 10);
-        lv_obj_set_size(avatar_mouth, 20, MOUTH_BASE_H);
+        lv_obj_add_flag(avatar_mouth, LV_OBJ_FLAG_HIDDEN);
         if (left_eye_ball)
             lv_obj_add_flag(left_eye_ball, LV_OBJ_FLAG_HIDDEN);
         if (right_eye_ball)
@@ -9260,6 +9305,11 @@ void CustomApp_SetEmotion(const char* emotion) {
             lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
             lv_anim_start(&a);
         }
+    }
+    sync_eyeballs_visibility();
+
+    if (Application::GetInstance().GetDeviceState() == kDeviceStateSpeaking) {
+        last_avatar_state = (DeviceState)-1;
     }
 }
 
