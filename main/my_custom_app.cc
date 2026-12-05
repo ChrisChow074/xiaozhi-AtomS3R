@@ -6098,6 +6098,14 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
 
     // 清除舊動畫
     lv_anim_del(avatar_mouth, NULL);
+    if (avatar_mouth_laugh) {
+        lv_anim_del(avatar_mouth_laugh, NULL);
+        lv_obj_set_height(avatar_mouth_laugh, 30);
+    }
+    if (avatar_mouth_happy) {
+        lv_anim_del(avatar_mouth_happy, NULL);
+        lv_obj_set_height(avatar_mouth_happy, 19);
+    }
     lv_anim_del(avatar_left_eye, NULL);
     lv_anim_del(avatar_right_eye, NULL);
 
@@ -6189,19 +6197,17 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
 
         // 🎯 【關鍵防彈設計】：每次講話前，強制把嘴巴的寬度與位置校正，無視之前任何動畫的影響！
         lv_obj_set_width(active_mouth, target_w);
+        lv_obj_set_style_translate_x(active_mouth, 0, 0);
+        lv_obj_set_style_translate_y(active_mouth, 0, 0);
         lv_obj_align(active_mouth, LV_ALIGN_CENTER, 0, MOUTH_POS_H);
 
-        // 4. 切換正確的嘴巴圖層
-        if (active_mouth != avatar_mouth) {
-            lv_obj_add_flag(avatar_mouth, LV_OBJ_FLAG_HIDDEN);
-            lv_obj_remove_flag(active_mouth, LV_OBJ_FLAG_HIDDEN);
-        } else {
-            lv_obj_remove_flag(avatar_mouth, LV_OBJ_FLAG_HIDDEN);
-            if (avatar_mouth_laugh)
-                lv_obj_add_flag(avatar_mouth_laugh, LV_OBJ_FLAG_HIDDEN);
-            if (avatar_mouth_happy)
-                lv_obj_add_flag(avatar_mouth_happy, LV_OBJ_FLAG_HIDDEN);
-        }
+        // 4. 先隱藏所有嘴巴，再顯示唯一目標嘴巴（徹底杜絕重疊）
+        lv_obj_add_flag(avatar_mouth, LV_OBJ_FLAG_HIDDEN);
+        if (avatar_mouth_laugh)
+            lv_obj_add_flag(avatar_mouth_laugh, LV_OBJ_FLAG_HIDDEN);
+        if (avatar_mouth_happy)
+            lv_obj_add_flag(avatar_mouth_happy, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_remove_flag(active_mouth, LV_OBJ_FLAG_HIDDEN);
 
         // 5. 啟動講話的開合動畫
         lv_anim_t a;
@@ -6249,6 +6255,8 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
             lv_anim_del(avatar_surprised_eye, NULL);
         if (avatar_mouth_laugh)
             lv_anim_del(avatar_mouth_laugh, NULL);
+        if (avatar_mouth_happy)
+            lv_anim_del(avatar_mouth_happy, NULL);
         if (avatar_left_eye)
             lv_anim_del(avatar_left_eye, NULL);
         if (avatar_right_eye)
@@ -7618,8 +7626,18 @@ void CustomApp_SetEmotion(const char* emotion) {
     lv_obj_set_style_radius(avatar_left_eye, EYE_CORNER, 0);
     lv_obj_set_style_radius(avatar_right_eye, EYE_CORNER, 0);
 
-    // 1. 每次變換表情前，停止所有可能在跑的動畫
+    // 1. 每次變換表情前，停止所有可能在跑的動畫並還原特殊嘴型高度
     lv_anim_del(avatar_mouth, NULL);
+    if (avatar_mouth_laugh) {
+        lv_anim_del(avatar_mouth_laugh, NULL);
+        lv_obj_set_height(avatar_mouth_laugh, 30);
+    }
+    if (avatar_mouth_happy) {
+        lv_anim_del(avatar_mouth_happy, NULL);
+        lv_obj_set_height(avatar_mouth_happy, 19);
+    }
+    if (avatar_surprised_eye)
+        lv_anim_del(avatar_surprised_eye, NULL);
     lv_anim_del(avatar_left_eye, NULL);
     lv_anim_del(avatar_right_eye, NULL);
     if (avatar_heart)
@@ -7698,7 +7716,7 @@ void CustomApp_SetEmotion(const char* emotion) {
         if (right_eye_highlight)
             lv_obj_add_flag(right_eye_highlight, LV_OBJ_FLAG_HIDDEN);
 
-        lv_obj_set_size(avatar_mouth, 1, 1);
+        lv_obj_add_flag(avatar_mouth, LV_OBJ_FLAG_HIDDEN);
         lv_obj_set_style_radius(avatar_mouth, 8, 0);
 
         // 顯示愛心
@@ -7910,7 +7928,7 @@ void CustomApp_SetEmotion(const char* emotion) {
             lv_obj_add_flag(left_eye_ball, LV_OBJ_FLAG_HIDDEN);
         if (right_eye_ball)
             lv_obj_add_flag(right_eye_ball, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_set_size(avatar_mouth, 1, 1);
+        lv_obj_add_flag(avatar_mouth, LV_OBJ_FLAG_HIDDEN);
 
         if (avatar_embrassing) {
             lv_obj_remove_flag(avatar_embrassing, LV_OBJ_FLAG_HIDDEN);
@@ -7927,7 +7945,7 @@ void CustomApp_SetEmotion(const char* emotion) {
         if (right_eye_ball)
             lv_obj_add_flag(right_eye_ball, LV_OBJ_FLAG_HIDDEN);
 
-        lv_obj_set_size(avatar_mouth, 1, 1);
+        lv_obj_add_flag(avatar_mouth, LV_OBJ_FLAG_HIDDEN);
         if (avatar_mouth_laugh) {
             lv_obj_remove_flag(avatar_mouth_laugh, LV_OBJ_FLAG_HIDDEN);
             lv_anim_t a;
@@ -7942,7 +7960,7 @@ void CustomApp_SetEmotion(const char* emotion) {
         }
     } else if (emo_str == "cool") {
         set_eye_size(EYE_BASE_W, EYE_BASE_H);
-        lv_obj_set_size(avatar_mouth, 1, 1);
+        lv_obj_add_flag(avatar_mouth, LV_OBJ_FLAG_HIDDEN);
 
         if (avatar_mouth_happy) {
             lv_obj_remove_flag(avatar_mouth_happy, LV_OBJ_FLAG_HIDDEN);
@@ -7982,7 +8000,7 @@ void CustomApp_SetEmotion(const char* emotion) {
         lv_anim_start(&a);
     } else if (emo_str == "relaxed") {
         set_eye_size(EYE_BASE_W, 10);
-        lv_obj_set_size(avatar_mouth, 20, MOUTH_BASE_H);
+        lv_obj_add_flag(avatar_mouth, LV_OBJ_FLAG_HIDDEN);
         if (avatar_mouth_happy) {
             lv_obj_remove_flag(avatar_mouth_happy, LV_OBJ_FLAG_HIDDEN);
         }
@@ -8031,6 +8049,10 @@ void CustomApp_SetEmotion(const char* emotion) {
             lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
             lv_anim_start(&a);
         }
+    }
+    // 若說話過程中途切換表情，讓 timer 下一幀自動重新套用正確的說話嘴型
+    if (Application::GetInstance().GetDeviceState() == kDeviceStateSpeaking) {
+        last_avatar_state = (DeviceState)-1;
     }
 }
 
