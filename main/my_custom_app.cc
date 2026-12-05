@@ -740,7 +740,6 @@ static void update_weather_icon_ui(const char* desc) {
             lv_label_set_text(weather_icon_label, "A");
             lv_obj_set_style_text_color(weather_icon_label, lv_color_hex(0xFF9C00), 0);
             lv_obj_align(weather_icon_container, LV_ALIGN_TOP_LEFT, 2, 4);
-
         } else {
             lv_label_set_text(weather_icon_label, "a");
             lv_obj_set_style_text_color(weather_icon_label, lv_color_hex(0xCCCCCC), 0);
@@ -844,6 +843,56 @@ static void sync_avatar_bg_color() {
     }
 }
 
+static void sync_eyeballs_visibility() {
+    bool show_left = false;
+    bool show_right = false;
+
+    if (current_eyeball_opacity > 0) {
+        if (current_active_emotion == "neutral" || current_active_emotion == "idle" ||
+            current_active_emotion == "" || current_active_emotion == "surprised" ||
+            current_active_emotion == "shocked" || current_active_emotion == "silly" ||
+            current_active_emotion == "thinking" || current_active_emotion == "angry") {
+            show_left = true;
+            show_right = true;
+        } else if (current_active_emotion == "winking" || current_active_emotion == "kissy") {
+            show_left = true;
+            show_right = false;
+        }
+        // 其餘如 happy / loving / laughing / relaxed / crying /
+        // delicious / embarrassed / confused / sad / sleepy / cool 皆保持隱藏
+    }
+
+    if (left_eye_ball) {
+        if (show_left) {
+            lv_obj_remove_flag(left_eye_ball, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_move_foreground(left_eye_ball);
+        } else {
+            lv_obj_add_flag(left_eye_ball, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+    if (right_eye_ball) {
+        if (show_right) {
+            lv_obj_remove_flag(right_eye_ball, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_move_foreground(right_eye_ball);
+        } else {
+            lv_obj_add_flag(right_eye_ball, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+
+    // 同步隱藏或顯示 cool 表情眼睛中央的兩個 6x8 黑點
+    if (avatar_cool && lv_obj_get_child_cnt(avatar_cool) >= 4) {
+        lv_obj_t* cl_hl = lv_obj_get_child(avatar_cool, 1);
+        lv_obj_t* cr_hl = lv_obj_get_child(avatar_cool, 3);
+        if (current_eyeball_opacity <= 0) {
+            lv_obj_add_flag(cl_hl, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(cr_hl, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_remove_flag(cl_hl, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_remove_flag(cr_hl, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+}
+
 static void apply_eyeball_style(int opacity_pct) {
     if (opacity_pct < 0)
         opacity_pct = 0;
@@ -860,6 +909,7 @@ static void apply_eyeball_style(int opacity_pct) {
         lv_obj_set_style_bg_color(right_eye_ball, lv_color_black(), 0);
         lv_obj_set_style_bg_opa(right_eye_ball, opa, 0);
     }
+    sync_eyeballs_visibility();
 }
 
 static void realign_avatar_parts() {
@@ -3723,7 +3773,6 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
                 // if (!imu_initialized)
                 //     imu_init();
                 return;
-
             } else if (app_menu_selection == APP_MARK6) {
                 // ==================== 六合彩 啟動邏輯 ====================
                 if (!bg_marksix) {
@@ -3769,7 +3818,6 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
                 // if (!imu_initialized)
                 //     imu_init();
                 return;
-
             } else if (app_menu_selection == APP_TIMER) {
                 // ==================== 計時器 UI 啟動邏輯 ====================
                 if (!bg_timer) {
@@ -4017,7 +4065,6 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
                 lv_label_set_text_fmt(space_score_label, "S:%d  B:%d", space_score,
                                       space_best_score);
                 lv_obj_remove_flag(space_overlay, LV_OBJ_FLAG_HIDDEN);
-
             }
             // ===============================================
             // UI 建立區塊 (修復白底與無縫輪播)
@@ -4154,7 +4201,6 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
                 lv_label_set_text_fmt(bk_overlay_label, "Best\nScore:\n%d", bk_best_score);
                 lv_label_set_text_fmt(bk_score_label, "L:%d  S:%d", bk_level, bk_score);
                 lv_obj_remove_flag(bk_overlay, LV_OBJ_FLAG_HIDDEN);
-
             } else if (game_menu_selection == GAME_2048) {
                 // ==================== 2048 啟動邏輯 (保留原樣) ====================
                 if (!bg_2048) {
@@ -4207,7 +4253,6 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
                 game_state_2048 = STATE_START_SCREEN;
                 lv_label_set_text_fmt(overlay_label, "Best\nScore:\n%d", best_score);
                 lv_obj_remove_flag(overlay_2048, LV_OBJ_FLAG_HIDDEN);
-
             } else if (game_menu_selection == GAME_SNAKE) {
                 // ==================== 貪食蛇 啟動邏輯 ====================
                 if (!bg_snake) {
@@ -5261,7 +5306,6 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
                                                       win_amount);
                             }
                             slot_score += win_amount;
-
                         }
                         // 兩個一樣，小獎安慰
                         else if (r0 == r1 || r1 == r2 || r0 == r2) {
@@ -5310,7 +5354,6 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
                                 if (ai_single_click_cb) {
                                     ai_single_click_cb();
                                 }
-
                             } else {
                                 lv_label_set_text(ttt_toast_label, "thinking...");
                                 lv_obj_set_style_text_color(ttt_toast_label, lv_color_hex(0xFF3333),
@@ -5745,7 +5788,6 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
                                       space_best_score);
                 ESP_LOGI("Space", "★ 通關！進入第 %d 關，敵人增加至 %d 排！", space_level,
                          space_active_rows);
-
             } else {
                 // 碰壁轉向與向下逼近
                 if (alien_dir == 1 && max_x + SPACE_ALIEN_W >= (LCD_W - 4)) {  // 124
@@ -6128,15 +6170,8 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
             lv_obj_align(avatar_mouth, LV_ALIGN_CENTER, 0, MOUTH_POS_H);
         }
 
-        // 2. 確保眼球顯示 (任何情緒下聆聽都應該顯示眼球)
-        if (left_eye_ball) {
-            lv_obj_remove_flag(left_eye_ball, LV_OBJ_FLAG_HIDDEN);
-            lv_obj_move_foreground(left_eye_ball);
-        }
-        if (right_eye_ball) {
-            lv_obj_remove_flag(right_eye_ball, LV_OBJ_FLAG_HIDDEN);
-            lv_obj_move_foreground(right_eye_ball);
-        }
+        // 2. 交由統一函式判斷是否顯示眼球（0% 或瞇瞇眼時保持隱藏）
+        sync_eyeballs_visibility();
     } else if (current_state == kDeviceStateSpeaking) {
         if (backlight)
             backlight->SetBrightness(current_max_brightness);
@@ -6220,20 +6255,11 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
         lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
         lv_anim_start(&a);
 
-        // 6. 確保黑眼球強制顯示，並拉到最上層
-        if (current_active_emotion != "sleepy" && current_active_emotion != "winking") {
-            if (left_eye_ball) {
-                lv_obj_remove_flag(left_eye_ball, LV_OBJ_FLAG_HIDDEN);
-                lv_obj_move_foreground(left_eye_ball);
-            }
-            if (right_eye_ball) {
-                lv_obj_remove_flag(right_eye_ball, LV_OBJ_FLAG_HIDDEN);
-                lv_obj_move_foreground(right_eye_ball);
-            }
-            // 只有普通或生氣狀態才眨眼，避免破壞其他瞇瞇眼的表情
-            if (current_active_emotion == "neutral" || current_active_emotion == "angry") {
-                start_blink_animation();
-            }
+        // 6. 交由統一函式判斷眼球顯示（避免在 0% 或笑眼/閉眼時硬塞出眼球）
+        sync_eyeballs_visibility();
+        // 只有普通或生氣狀態才眨眼，避免破壞其他瞇瞇眼的表情
+        if (current_active_emotion == "neutral" || current_active_emotion == "angry") {
+            start_blink_animation();
         }
     } else {  // 進入待機狀態 (首次切換進來時執行一次)
         if (backlight)
@@ -6269,10 +6295,8 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
         lv_obj_set_style_radius(avatar_left_eye, EYE_CORNER, 0);
         lv_obj_set_style_radius(avatar_right_eye, EYE_CORNER, 0);
 
-        if (left_eye_ball)
-            lv_obj_remove_flag(left_eye_ball, LV_OBJ_FLAG_HIDDEN);
-        if (right_eye_ball)
-            lv_obj_remove_flag(right_eye_ball, LV_OBJ_FLAG_HIDDEN);
+        sync_eyeballs_visibility();
+
         if (left_eye_highlight)
             lv_obj_remove_flag(left_eye_highlight, LV_OBJ_FLAG_HIDDEN);
         if (right_eye_highlight)
@@ -7740,7 +7764,6 @@ void CustomApp_SetEmotion(const char* emotion) {
         if (avatar_mouth_happy) {
             lv_obj_remove_flag(avatar_mouth_happy, LV_OBJ_FLAG_HIDDEN);
         }
-
     } else if (emo_str == "crying") {
         set_eye_size(EYE_BASE_W, 10);                 // 眼睛瞇起來哭
         lv_obj_set_style_radius(avatar_mouth, 8, 0);  // 嘴巴帶點圓角
@@ -7978,7 +8001,6 @@ void CustomApp_SetEmotion(const char* emotion) {
             lv_obj_add_flag(left_eye_ball, LV_OBJ_FLAG_HIDDEN);
         if (right_eye_ball)
             lv_obj_add_flag(right_eye_ball, LV_OBJ_FLAG_HIDDEN);
-
     } else if (emo_str == "winking") {
         set_eye_size(EYE_BASE_W, EYE_BASE_H);
         lv_obj_set_size(avatar_mouth, MOUTH_BASE_W - 4, MOUTH_BASE_H);
@@ -8050,6 +8072,8 @@ void CustomApp_SetEmotion(const char* emotion) {
             lv_anim_start(&a);
         }
     }
+    sync_eyeballs_visibility();
+
     // 若說話過程中途切換表情，讓 timer 下一幀自動重新套用正確的說話嘴型
     if (Application::GetInstance().GetDeviceState() == kDeviceStateSpeaking) {
         last_avatar_state = (DeviceState)-1;
