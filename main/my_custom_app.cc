@@ -60,6 +60,7 @@ static int clock_dim_countdown = 0;    // 倒數計時器 (每 100ms 扣 1)
 const int CLOCK_DIM_TIMEOUT_SEC = 10;  // 亮起後等待幾秒自動變暗 (可自行改成 3 或 5 秒)
 int current_dim_timeout_sec = 10;      // 暗屏倒數秒數 (0 = 不自動變暗)
 int current_eyeball_opacity = 100;     // 眼珠深淺百分比 (20~100, 100=純黑)
+bool current_eyeball_highlight = true;
 int cur_eye_base_w = 16;
 int cur_eye_base_h = 16;
 int cur_eye_corner = 4;
@@ -844,26 +845,28 @@ static void sync_avatar_bg_color() {
 }
 
 static void sync_eyeballs_visibility() {
-    bool show_left = false;
-    bool show_right = false;
+    bool open_left = false;
+    bool open_right = false;
 
-    if (current_eyeball_opacity > 0) {
-        if (current_active_emotion == "neutral" || current_active_emotion == "idle" ||
-            current_active_emotion == "" || current_active_emotion == "surprised" ||
-            current_active_emotion == "shocked" || current_active_emotion == "silly" ||
-            current_active_emotion == "thinking" || current_active_emotion == "angry") {
-            show_left = true;
-            show_right = true;
-        } else if (current_active_emotion == "winking" || current_active_emotion == "kissy") {
-            show_left = true;
-            show_right = false;
-        }
-        // 其餘如 happy / loving / laughing / relaxed / crying /
-        // delicious / embarrassed / confused / sad / sleepy / cool 皆保持隱藏
+    if (current_active_emotion == "neutral" || current_active_emotion == "idle" ||
+        current_active_emotion == "" || current_active_emotion == "surprised" ||
+        current_active_emotion == "shocked" || current_active_emotion == "silly" ||
+        current_active_emotion == "thinking" || current_active_emotion == "angry") {
+        open_left = true;
+        open_right = true;
+    } else if (current_active_emotion == "winking" || current_active_emotion == "kissy") {
+        open_left = true;
+        open_right = false;
     }
 
+    // 即使眼球透明度是 0%，只要開啟 Highlight，就必須保留透明的 eye_ball 容器來承載 highlight
+    bool show_left_ball = open_left && (current_eyeball_opacity > 0 || current_eyeball_highlight);
+    bool show_right_ball = open_right && (current_eyeball_opacity > 0 || current_eyeball_highlight);
+    bool show_left_hl = open_left && current_eyeball_highlight;
+    bool show_right_hl = open_right && current_eyeball_highlight;
+
     if (left_eye_ball) {
-        if (show_left) {
+        if (show_left_ball) {
             lv_obj_remove_flag(left_eye_ball, LV_OBJ_FLAG_HIDDEN);
             lv_obj_move_foreground(left_eye_ball);
         } else {
@@ -871,7 +874,7 @@ static void sync_eyeballs_visibility() {
         }
     }
     if (right_eye_ball) {
-        if (show_right) {
+        if (show_right_ball) {
             lv_obj_remove_flag(right_eye_ball, LV_OBJ_FLAG_HIDDEN);
             lv_obj_move_foreground(right_eye_ball);
         } else {
@@ -879,7 +882,20 @@ static void sync_eyeballs_visibility() {
         }
     }
 
-    // 同步隱藏或顯示 cool 表情眼睛中央的兩個 6x8 黑點
+    if (left_eye_highlight) {
+        if (show_left_hl)
+            lv_obj_remove_flag(left_eye_highlight, LV_OBJ_FLAG_HIDDEN);
+        else
+            lv_obj_add_flag(left_eye_highlight, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (right_eye_highlight) {
+        if (show_right_hl)
+            lv_obj_remove_flag(right_eye_highlight, LV_OBJ_FLAG_HIDDEN);
+        else
+            lv_obj_add_flag(right_eye_highlight, LV_OBJ_FLAG_HIDDEN);
+    }
+
+    // 同步控制 cool 表情眼睛中央的兩個 6x8 黑點
     if (avatar_cool && lv_obj_get_child_cnt(avatar_cool) >= 4) {
         lv_obj_t* cl_hl = lv_obj_get_child(avatar_cool, 1);
         lv_obj_t* cr_hl = lv_obj_get_child(avatar_cool, 3);
@@ -893,12 +909,13 @@ static void sync_eyeballs_visibility() {
     }
 }
 
-static void apply_eyeball_style(int opacity_pct) {
+static void apply_eyeball_style(int opacity_pct, bool show_highlight) {
     if (opacity_pct < 0)
         opacity_pct = 0;
     if (opacity_pct > 100)
         opacity_pct = 100;
     current_eyeball_opacity = opacity_pct;
+    current_eyeball_highlight = show_highlight;
     lv_opa_t opa = (lv_opa_t)((opacity_pct * 255) / 100);
 
     if (left_eye_ball) {
@@ -6297,11 +6314,6 @@ static void custom_app_timer_cb(lv_timer_t* timer) {
 
         sync_eyeballs_visibility();
 
-        if (left_eye_highlight)
-            lv_obj_remove_flag(left_eye_highlight, LV_OBJ_FLAG_HIDDEN);
-        if (right_eye_highlight)
-            lv_obj_remove_flag(right_eye_highlight, LV_OBJ_FLAG_HIDDEN);
-
         lv_obj_remove_flag(avatar_mouth, LV_OBJ_FLAG_HIDDEN);
         if (avatar_sad_eye)
             lv_obj_add_flag(avatar_sad_eye, LV_OBJ_FLAG_HIDDEN);
@@ -6449,6 +6461,10 @@ static void mqtt_event_handler(void* handler_args, esp_event_base_t base, int32_
                         int eye_opa = cJSON_GetObjectItem(json, "eyeball_opacity")
                                           ? cJSON_GetObjectItem(json, "eyeball_opacity")->valueint
                                           : current_eyeball_opacity;
+                        bool eye_hl =
+                            cJSON_GetObjectItem(json, "eyeball_highlight")
+                                ? cJSON_IsTrue(cJSON_GetObjectItem(json, "eyeball_highlight"))
+                                : current_eyeball_highlight;
                         int eye_w = cJSON_GetObjectItem(json, "eye_width")
                                         ? cJSON_GetObjectItem(json, "eye_width")->valueint
                                         : cur_eye_base_w;
@@ -6519,9 +6535,10 @@ static void mqtt_event_handler(void* handler_args, esp_event_base_t base, int32_
 
                         // 安排在主執行緒中更新 UI 與硬體
                         Application::GetInstance().Schedule(
-                            [vol, bright, dim_b, dim_t, eye_opa, eye_w, eye_h, eye_corner, eye_x,
-                             eye_y, eyeball_sz, mouth_w, mouth_y, auto_clk, is_24h, color_idx,
-                             theme_str_copy = safe_theme, rot_mode, tv_thresh, tv_zero]() {
+                            [vol, bright, dim_b, dim_t, eye_opa, eye_hl, eye_w, eye_h, eye_corner,
+                             eye_x, eye_y, eyeball_sz, mouth_w, mouth_y, auto_clk, is_24h,
+                             color_idx, theme_str_copy = safe_theme, rot_mode, tv_thresh,
+                             tv_zero]() {
                                 auto codec = Board::GetInstance().GetAudioCodec();
                                 if (codec)
                                     codec->SetOutputVolume(vol);
@@ -6574,7 +6591,7 @@ static void mqtt_event_handler(void* handler_args, esp_event_base_t base, int32_
                                 if (auto disp = Board::GetInstance().GetDisplay()) {
                                     DisplayLockGuard lock(disp);
                                     apply_avatar_color(color_idx);
-                                    apply_eyeball_style(eye_opa);
+                                    apply_eyeball_style(eye_opa, eye_hl);
                                     apply_face_geometry(eye_w, eye_h, eye_corner, eye_x, eye_y,
                                                         eyeball_sz, mouth_w, mouth_y);
                                     if (current_ui_mode == 3) {
@@ -6747,6 +6764,10 @@ static void mqtt_init_task(void* pvParameters) {
                                 cJSON_GetObjectItem(json, "eyeball_opacity")
                                     ? cJSON_GetObjectItem(json, "eyeball_opacity")->valueint
                                     : current_eyeball_opacity;
+                            bool eye_hl =
+                                cJSON_GetObjectItem(json, "eyeball_highlight")
+                                    ? cJSON_IsTrue(cJSON_GetObjectItem(json, "eyeball_highlight"))
+                                    : current_eyeball_highlight;
                             int eye_w = cJSON_GetObjectItem(json, "eye_width")
                                             ? cJSON_GetObjectItem(json, "eye_width")->valueint
                                             : cur_eye_base_w;
@@ -6811,8 +6832,8 @@ static void mqtt_init_task(void* pvParameters) {
 
                             Application::GetInstance().Schedule(
                                 [vol, bright, dim_b, dim_t, auto_clk, is_24h, color_idx, eye_opa,
-                                 eye_w, eye_h, eye_corner, eye_x, eye_y, eyeball_sz, mouth_w,
-                                 mouth_y, rot_mode, tv_thresh, tv_zero,
+                                 eye_hl, eye_w, eye_h, eye_corner, eye_x, eye_y, eyeball_sz,
+                                 mouth_w, mouth_y, rot_mode, tv_thresh, tv_zero,
                                  theme_str_copy = std::string(theme_str)]() {
                                     current_max_brightness = bright;
                                     current_dim_brightness = dim_b;
@@ -6844,7 +6865,7 @@ static void mqtt_init_task(void* pvParameters) {
                                     if (auto disp = Board::GetInstance().GetDisplay()) {
                                         DisplayLockGuard lock(disp);
                                         apply_avatar_color(color_idx);
-                                        apply_eyeball_style(eye_opa);
+                                        apply_eyeball_style(eye_opa, eye_hl);
                                         apply_face_geometry(eye_w, eye_h, eye_corner, eye_x, eye_y,
                                                             eyeball_sz, mouth_w, mouth_y);
                                     }
@@ -7620,6 +7641,8 @@ void CustomApp_InitUI(lv_obj_t* parent) {
 
     lv_obj_add_flag(long_note_rec_dot, LV_OBJ_FLAG_HIDDEN);
 
+    sync_eyeballs_visibility();
+
     // 啟動觸摸喚醒任務
     xTaskCreate(touch_wake_task, "touch_task", 4096, NULL, 5, NULL);
 
@@ -7709,19 +7732,12 @@ void CustomApp_SetEmotion(const char* emotion) {
         lv_obj_add_flag(avatar_confuse, LV_OBJ_FLAG_HIDDEN);
     if (avatar_sleepy_z)
         lv_obj_add_flag(avatar_sleepy_z, LV_OBJ_FLAG_HIDDEN);
-    if (left_eye_ball)
-        lv_obj_remove_flag(left_eye_ball, LV_OBJ_FLAG_HIDDEN);
-    if (right_eye_ball)
-        lv_obj_remove_flag(right_eye_ball, LV_OBJ_FLAG_HIDDEN);
-    if (left_eye_highlight)
-        lv_obj_remove_flag(left_eye_highlight, LV_OBJ_FLAG_HIDDEN);
-    if (right_eye_highlight)
-        lv_obj_remove_flag(right_eye_highlight, LV_OBJ_FLAG_HIDDEN);
 
     lv_obj_remove_flag(avatar_mouth, LV_OBJ_FLAG_HIDDEN);
 
     if (emo_str == "neutral" || emo_str == "idle" || emo_str == "") {
         current_active_emotion = "neutral";
+        sync_eyeballs_visibility();
         last_avatar_state = (DeviceState)-1;
         return;
     }
